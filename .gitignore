@@ -1,0 +1,17 @@
+# compilados y dependencias
+target/
+node_modules/
+dist/
+# secretos y configuración local
+.env
+.env.*
+!.env.example
+*.pem
+*.ppk
+*.key
+# editores
+.idea/
+.vscode/
+*.iml
+*.log
+*.zip

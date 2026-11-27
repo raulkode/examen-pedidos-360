@@ -1,0 +1,73 @@
+# Configuración común. El perfil activo decide la base de datos:
+#   local (default): H2 en memoria            ->  mvn spring-boot:run
+#   aws:             PostgreSQL en RDS        ->  SPRING_PROFILES_ACTIVE=aws (variable de la Lambda)
+# En ambos perfiles el JWT se valida contra el User Pool de Cognito.
+server:
+  port: 8082
+
+spring:
+  application:
+    name: ms-pedidos360-orders
+  profiles:
+    active: local
+  kafka:
+    # Servidores del broker. En AWS: <IP privada de la EC2 con Kafka>:9092.
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      # all: el broker confirma cuando el mensaje está replicado; con idempotencia no se duplica por reintentos.
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 10000
+        request.timeout.ms: 8000
+        delivery.timeout.ms: 15000
+    consumer:
+      # Solo lo usa el consumidor local (KAFKA_LOCAL_CONSUMER=true); en AWS consume la Lambda.
+      group-id: ${KAFKA_GROUP_ID:ms-pedidos360-orders}
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      auto-offset-reset: earliest
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Cognito publica su JWKS a partir de este issuer. AWS_REGION lo inyecta Lambda solo.
+          issuer-uri: https://cognito-idp.${AWS_REGION:us-east-1}.amazonaws.com/${COGNITO_USER_POOL_ID:us-east-1_u6NeyPwe1}
+
+pedidos360:
+  cors:
+    # Dominio del frontend (en AWS: el dominio de Amplify). Varios separados por coma.
+    allowed-origins: ${ALLOWED_ORIGIN:http://localhost:5173}
+  kafka:
+    # false = los eventos solo se registran en el log (no hace falta broker). En AWS se activa solo (application-aws.yml).
+    enabled: ${KAFKA_ENABLED:false}
+    # Solo para pruebas locales: escucha el topic y procesa los eventos sin AWS (ver README).
+    local-consumer: ${KAFKA_LOCAL_CONSUMER:false}
+    # PedidoAceptado (ms-orders -> ms-catalog): la Lambda ms-catalog-stock-consumer lo consume desde Kafka.
+    pedido-aceptado-topic: ${KAFKA_PEDIDO_ACEPTADO_TOPIC:pedidos360.pedido-aceptado}
+    # StockDescontado / StockRechazado (ms-catalog -> ms-orders): la Lambda ms-orders-stock-result-consumer lo consume desde Kafka.
+    stock-resultado-topic: ${KAFKA_STOCK_RESULTADO_TOPIC:pedidos360.stock-resultado}
+  catalog:
+    # URL base de ms-catalog (solo consultas de productos). Local: http://localhost:8081. AWS: invoke URL del API Gateway
+    # (sin /api al final), p. ej. https://xxxx.execute-api.us-east-1.amazonaws.com
+    base-url: ${CATALOG_SERVICE_URL:http://localhost:8081}
+
+logging:
+  level:
+    com.pedidos360: INFO   # los logs del flujo de eventos (outbox, Kafka, consumidores) deben verse siempre
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+  health:
+    diskspace:
+      enabled: false   # en Lambda el disco es de solo lectura y haría fallar el health
+    db:
+      enabled: true

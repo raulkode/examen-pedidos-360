@@ -1,0 +1,9 @@
+# Solo para Amazon MSK (puerto 9098, TLS + IAM). Se activa con SPRING_PROFILES_ACTIVE=aws,msk
+# Con Kafka propio en EC2 NO se usa.
+spring:
+  kafka:
+    properties:
+      security.protocol: SASL_SSL
+      sasl.mechanism: AWS_MSK_IAM
+      sasl.jaas.config: software.amazon.msk.auth.iam.IAMLoginModule required;
+      sasl.client.callback.handler.class: software.amazon.msk.auth.iam.IAMClientCallbackHandler

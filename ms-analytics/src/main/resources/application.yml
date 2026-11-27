@@ -1,0 +1,36 @@
+# Aplicación Kafka Streams. Es un proceso que queda SIEMPRE encendido: no puede ir en Lambda.
+spring:
+  application:
+    name: ms-pedidos360-analytics
+  main:
+    web-application-type: none
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    streams:
+      # Identifica a la aplicación: es su consumer group y el prefijo de sus topics internos.
+      application-id: ms-pedidos360-analytics
+      # Copias de los topics internos (repartition y changelog). Con 3 brokers: KAFKA_REPLICAS=3.
+      replication-factor: ${KAFKA_REPLICAS:1}
+      properties:
+        # Sin caché: cada pedido genera de inmediato su actualización del KPI (se ve en la demo).
+        statestore.cache.max.bytes: 0
+        commit.interval.ms: 1000
+        auto.offset.reset: earliest
+
+pedidos360:
+  kafka:
+    pedido-aceptado-topic: ${KAFKA_PEDIDO_ACEPTADO_TOPIC:pedidos360.pedido-aceptado}
+    stock-resultado-topic: ${KAFKA_STOCK_RESULTADO_TOPIC:pedidos360.stock-resultado}
+    validos-topic: pedidos360.pedidos-validos
+    invalidos-topic: pedidos360.pedidos-invalidos
+    kpi-topic: pedidos360.kpi-producto
+    partitions: 3
+    replicas: ${KAFKA_REPLICAS:1}
+  kpi:
+    ventana: 1m
+    gracia: 15s
+
+logging:
+  level:
+    com.pedidos360: INFO
+    org.apache.kafka: WARN
