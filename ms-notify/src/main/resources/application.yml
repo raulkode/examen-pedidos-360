@@ -1,0 +1,48 @@
+server:
+  port: 8085
+
+spring:
+  application:
+    name: ms-pedidos360-notify
+  rabbitmq:
+    # Clúster de 2 nodos: si cae uno, el cliente se reconecta al otro.
+    addresses: ${RABBITMQ_ADDRESSES:localhost:5672}
+    username: ${RABBITMQ_USER:pedidos360}
+    password: ${RABBITMQ_PASSWORD:pedidos360}
+    listener:
+      simple:
+        # Reintenta 3 veces (1 s, 2 s) y, si sigue fallando, rechaza SIN reencolar: RabbitMQ lo manda a la DLQ.
+        default-requeue-rejected: false
+        prefetch: 10
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2
+          max-interval: 5s
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: https://cognito-idp.${AWS_REGION:us-east-1}.amazonaws.com/${COGNITO_USER_POOL_ID:us-east-1_u6NeyPwe1}
+
+pedidos360:
+  dlq:
+    # cada cuánto se revisan las colas de cartas muertas para dejar el log
+    intervalo-ms: ${DLQ_INTERVALO_MS:15000}
+
+logging:
+  level:
+    com.pedidos360: INFO
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+  health:
+    rabbit:
+      enabled: false

@@ -1,0 +1,55 @@
+# Clúster RabbitMQ de 2 nodos (rabbit1 y rabbit2) con consola de administración.
+# Se levanta en la EC2 "ec2-mq":
+#     printf 'RABBIT_PASSWORD=<clave>\nERLANG_COOKIE=<texto>\n' > .env
+#     docker compose up -d
+# Consolas: http://<IP pública>:15672 (rabbit1) y :15673 (rabbit2)   usuario: pedidos360
+
+name: p360-mq
+
+x-rabbit: &rabbit
+  image: rabbitmq:3.13-management
+  restart: unless-stopped
+  volumes:
+    - ./rabbitmq.conf:/etc/rabbitmq/conf.d/20-cluster.conf:ro
+
+x-rabbit-env: &rabbit-env
+  RABBITMQ_ERLANG_COOKIE: ${ERLANG_COOKIE:?defina ERLANG_COOKIE en .env}
+  RABBITMQ_DEFAULT_USER: pedidos360
+  RABBITMQ_DEFAULT_PASS: ${RABBIT_PASSWORD:?defina RABBIT_PASSWORD en .env}
+
+services:
+  rabbit1:
+    <<: *rabbit
+    hostname: rabbit1
+    ports: ["5672:5672", "15672:15672"]
+    environment:
+      <<: *rabbit-env
+      RABBITMQ_NODENAME: rabbit@rabbit1
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  rabbit2:
+    <<: *rabbit
+    hostname: rabbit2
+    ports: ["5673:5672", "15673:15672"]
+    depends_on:
+      rabbit1:
+        condition: service_healthy
+    environment:
+      <<: *rabbit-env
+      RABBITMQ_NODENAME: rabbit@rabbit2
+
+  # Contenedor de un solo uso: espera a los 2 nodos y deja lista la topología:
+  # política de réplica (ha-all), exchanges direct/topic/dead-letter, 3 colas con su DLQ y los bindings.
+  rabbit-init:
+    image: curlimages/curl:8.10.1
+    restart: "no"
+    depends_on: [rabbit1, rabbit2]
+    environment:
+      RABBITMQ_PASSWORD: ${RABBIT_PASSWORD}
+    volumes:
+      - ./init-topology.sh:/init-topology.sh:ro
+    entrypoint: ["sh", "/init-topology.sh"]

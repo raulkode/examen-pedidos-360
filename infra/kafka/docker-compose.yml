@@ -1,0 +1,102 @@
+# Clúster Kafka: 3 nodos ZooKeeper + 3 brokers (Confluent Platform 7.6.1) + creación de los topics.
+# Se levanta en la EC2 "ec2-kafka":
+#     echo "KAFKA_HOST=<IP privada de esta EC2>" > .env
+#     docker compose up -d
+# Los topics del sistema quedan con 3 particiones, 3 réplicas y min.insync.replicas=2.
+
+name: p360-kafka
+
+x-zk: &zk
+  image: confluentinc/cp-zookeeper:7.6.1
+  restart: unless-stopped
+  networks: [red]
+
+x-zk-env: &zk-env
+  ZOOKEEPER_CLIENT_PORT: 2181
+  ZOOKEEPER_TICK_TIME: 2000
+  ZOOKEEPER_INIT_LIMIT: 10
+  ZOOKEEPER_SYNC_LIMIT: 5
+  ZOOKEEPER_SERVERS: zk1:2888:3888;zk2:2888:3888;zk3:2888:3888
+  KAFKA_HEAP_OPTS: -Xms256m -Xmx256m
+
+x-kafka: &kafka
+  image: confluentinc/cp-kafka:7.6.1
+  restart: unless-stopped
+  networks: [red]
+  depends_on: [zk1, zk2, zk3]
+
+x-kafka-env: &kafka-env
+  KAFKA_ZOOKEEPER_CONNECT: zk1:2181,zk2:2181,zk3:2181
+  KAFKA_ZOOKEEPER_CONNECTION_TIMEOUT_MS: 60000
+  KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+  KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+  KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+  KAFKA_NUM_PARTITIONS: 3
+  KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+  KAFKA_MIN_INSYNC_REPLICAS: 2
+  KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+  KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
+  KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
+  KAFKA_HEAP_OPTS: -Xms512m -Xmx512m
+
+services:
+  zk1:
+    <<: *zk
+    hostname: zk1
+    environment:
+      <<: *zk-env
+      ZOOKEEPER_SERVER_ID: 1
+  zk2:
+    <<: *zk
+    hostname: zk2
+    environment:
+      <<: *zk-env
+      ZOOKEEPER_SERVER_ID: 2
+  zk3:
+    <<: *zk
+    hostname: zk3
+    environment:
+      <<: *zk-env
+      ZOOKEEPER_SERVER_ID: 3
+
+  kafka1:
+    <<: *kafka
+    hostname: kafka1
+    ports: ["9092:9092"]
+    environment:
+      <<: *kafka-env
+      KAFKA_BROKER_ID: 1
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,EXTERNAL://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka1:29092,EXTERNAL://${KAFKA_HOST:?defina KAFKA_HOST en .env}:9092
+  kafka2:
+    <<: *kafka
+    hostname: kafka2
+    ports: ["9093:9093"]
+    environment:
+      <<: *kafka-env
+      KAFKA_BROKER_ID: 2
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,EXTERNAL://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka2:29092,EXTERNAL://${KAFKA_HOST}:9093
+  kafka3:
+    <<: *kafka
+    hostname: kafka3
+    ports: ["9094:9094"]
+    environment:
+      <<: *kafka-env
+      KAFKA_BROKER_ID: 3
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,EXTERNAL://0.0.0.0:9094
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka3:29092,EXTERNAL://${KAFKA_HOST}:9094
+
+  # Contenedor de un solo uso: espera a los 3 brokers y crea los topics.
+  topic-init:
+    image: confluentinc/cp-kafka:7.6.1
+    networks: [red]
+    depends_on: [kafka1, kafka2, kafka3]
+    restart: "no"
+    volumes:
+      - ./create-topics.sh:/create-topics.sh:ro
+    command: ["bash", "/create-topics.sh"]
+
+networks:
+  red:
+    name: p360-kafka-net

@@ -40,6 +40,16 @@ public class KafkaAdminService {
         this.admin = admin;
     }
 
+    public Dtos.Cluster cluster() {
+        var descripcion = admin.describeCluster();
+        List<Dtos.Broker> brokers = esperar(descripcion.nodes()).stream()
+                .sorted(Comparator.comparingInt(Node::id))
+                .map(n -> new Dtos.Broker(n.id(), n.host(), n.port()))
+                .toList();
+        Node controlador = esperar(descripcion.controller());
+        return new Dtos.Cluster(esperar(descripcion.clusterId()), controlador == null ? -1 : controlador.id(), brokers);
+    }
+
     public List<String> listarTopics() {
         return esperar(admin.listTopics().names()).stream().sorted().toList();
     }

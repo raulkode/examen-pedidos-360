@@ -1,0 +1,27 @@
+# Kafka UI: consola web para ver y administrar brokers, topics, particiones, réplicas, consumer groups y mensajes.
+# Se levanta DESPUÉS del clúster (infra/kafka), en la misma EC2, y se une a su red de Docker.
+#     echo "KAFKAUI_PASSWORD=<clave>" > .env
+#     docker compose up -d        # http://<IP pública de ec2-kafka>:8080   usuario: admin
+
+name: p360-kafka-ui
+
+services:
+  kafka-ui:
+    image: provectuslabs/kafka-ui:v0.7.2
+    restart: unless-stopped
+    ports: ["8080:8080"]
+    networks: [red]
+    environment:
+      KAFKA_CLUSTERS_0_NAME: pedidos360
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka1:29092,kafka2:29092,kafka3:29092
+      KAFKA_CLUSTERS_0_ZOOKEEPER: zk1:2181,zk2:2181,zk3:2181
+      DYNAMIC_CONFIG_ENABLED: "true"
+      AUTH_TYPE: LOGIN_FORM
+      SPRING_SECURITY_USER_NAME: admin
+      SPRING_SECURITY_USER_PASSWORD: ${KAFKAUI_PASSWORD:?defina KAFKAUI_PASSWORD en .env}
+      JAVA_OPTS: -Xms128m -Xmx512m
+
+networks:
+  red:
+    external: true
+    name: p360-kafka-net

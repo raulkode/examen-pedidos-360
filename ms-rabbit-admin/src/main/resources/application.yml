@@ -1,0 +1,19 @@
+server:
+  port: 8087
+
+spring:
+  application:
+    name: ms-pedidos360-rabbit-admin
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: https://cognito-idp.${AWS_REGION:us-east-1}.amazonaws.com/${COGNITO_USER_POOL_ID:us-east-1_u6NeyPwe1}
+
+pedidos360:
+  rabbit:
+    # API HTTP del plugin de administración (cualquier nodo del clúster sirve).
+    management-url: ${RABBIT_MGMT_URL:http://localhost:15672}
+    username: ${RABBITMQ_USER:pedidos360}
+    password: ${RABBITMQ_PASSWORD:pedidos360}
+    vhost: ${RABBIT_VHOST:/}

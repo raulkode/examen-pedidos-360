@@ -59,6 +59,13 @@ class KafkaAdminApiTest {
     }
 
     @Test
+    void muestraLosTresBrokersDelCluster() throws Exception {
+        mvc.perform(get("/api/kafka/cluster").with(admin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.brokers.length()").value(3));
+    }
+
+    @Test
     void sinTokenEs401YConOtroRolEs403() throws Exception {
         mvc.perform(get("/api/kafka/topics")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/kafka/topics").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_CLIENTE"))))

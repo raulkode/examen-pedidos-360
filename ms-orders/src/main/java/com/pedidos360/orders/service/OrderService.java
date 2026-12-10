@@ -7,6 +7,7 @@ import com.pedidos360.orders.dto.PedidoItemRequest;
 import com.pedidos360.orders.dto.PedidoResponse;
 import com.pedidos360.orders.events.OutboxService;
 import com.pedidos360.orders.exception.ApiException;
+import com.pedidos360.orders.messaging.ComandosPedido;
 import com.pedidos360.orders.model.EstadoPedido;
 import com.pedidos360.orders.model.Pedido;
 import com.pedidos360.orders.model.PedidoItem;
@@ -26,13 +27,15 @@ public class OrderService {
     private final PedidoItemRepository pedidoItemRepository;
     private final CatalogClient catalogClient;
     private final OutboxService outboxService;
+    private final ComandosPedido comandos;
 
     public OrderService(PedidoRepository pedidoRepository, PedidoItemRepository pedidoItemRepository,
-                         CatalogClient catalogClient, OutboxService outboxService) {
+                         CatalogClient catalogClient, OutboxService outboxService, ComandosPedido comandos) {
         this.pedidoRepository = pedidoRepository;
         this.pedidoItemRepository = pedidoItemRepository;
         this.catalogClient = catalogClient;
         this.outboxService = outboxService;
+        this.comandos = comandos;
     }
 
     /** Cliente: solo ve sus propios pedidos. Admin/Operador: ven todos. */
@@ -96,7 +99,9 @@ public class OrderService {
         }
 
         pedido.setTotal(total);
-        return PedidoResponse.from(pedidoRepository.save(pedido));
+        Pedido guardado = pedidoRepository.save(pedido);
+        comandos.pedidoCreado(guardado);   // RabbitMQ: aviso por email (después del commit)
+        return PedidoResponse.from(guardado);
     }
 
     /**
@@ -127,7 +132,9 @@ public class OrderService {
 
         pedido.setEstado(nuevoEstado);
         pedido.setActualizadoEn(Instant.now());
-        return PedidoResponse.from(pedidoRepository.save(pedido));
+        Pedido guardado = pedidoRepository.save(pedido);
+        comandos.estadoCambiado(guardado); // RabbitMQ: email, ticket de cocina y factura (después del commit)
+        return PedidoResponse.from(guardado);
     }
 
     /**

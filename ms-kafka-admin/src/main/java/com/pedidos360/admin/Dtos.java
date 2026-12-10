@@ -41,4 +41,11 @@ public final class Dtos {
 
     public record Grupo(String id, String estado, int miembros, long lagTotal, List<Posicion> posiciones) {
     }
+
+    public record Broker(int id, String host, int puerto) {
+    }
+
+    /** brokers vivos del clúster y cuál es el controlador. */
+    public record Cluster(String id, int controlador, List<Broker> brokers) {
+    }
 }

@@ -22,9 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
         "spring.kafka.bootstrap-servers=${spring.embedded.kafka.brokers}",
         "pedidos360.kafka.enabled=true",
-        "pedidos360.kafka.local-consumer=true",
-        // ServerlessAutoConfiguration asume contexto web (igual que en las Lambdas consumidoras)
-        "spring.autoconfigure.exclude=org.springframework.cloud.function.serverless.web.ServerlessAutoConfiguration"
+        "pedidos360.kafka.local-consumer=true"
 })
 @EmbeddedKafka(kraft = true, partitions = 3, topics = {"pedidos360.pedido-aceptado", "pedidos360.pedido-aceptado.DLT"})
 class DeadLetterTopicTest {

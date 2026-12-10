@@ -1,0 +1,86 @@
+# Los 6 microservicios Spring Boot en la EC2 "ec2-apps". Cada uno corre en su contenedor con Java 21.
+# Los .jar están en ../../jars (los deja el script de despliegue). Variables en .env (las escribe el user-data).
+name: p360-apps
+
+x-app: &app
+  image: eclipse-temurin:21-jre
+  restart: unless-stopped
+
+x-comun: &comun
+  COGNITO_USER_POOL_ID: ${COGNITO_USER_POOL_ID}
+  AWS_REGION: us-east-1
+  KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_HOST}:9092,${KAFKA_HOST}:9093,${KAFKA_HOST}:9094
+  RABBITMQ_ADDRESSES: ${MQ_HOST}:5672,${MQ_HOST}:5673
+  RABBITMQ_USER: pedidos360
+  RABBITMQ_PASSWORD: ${RABBIT_PASSWORD}
+  # El CORS lo resuelve API Gateway; el filtro propio de los servicios queda sin orígenes permitidos.
+  ALLOWED_ORIGIN: http://sin-cors.invalid
+
+services:
+  orders:
+    <<: *app
+    container_name: p360-orders
+    ports: ["8082:8082"]
+    volumes: ["../../jars/ms-pedidos360-orders-1.0.0.jar:/app.jar:ro"]
+    command: ["java", "-Xmx400m", "-jar", "/app.jar"]
+    environment:
+      <<: *comun
+      SPRING_PROFILES_ACTIVE: aws
+      DB_PROXY_ENDPOINT: ${DB_HOST}
+      DB_NAME: orders
+      DB_USERNAME: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      CATALOG_SERVICE_URL: http://catalog:8081
+      RABBIT_ENABLED: "true"
+
+  catalog:
+    <<: *app
+    container_name: p360-catalog
+    ports: ["8081:8081"]
+    volumes: ["../../jars/ms-pedidos360-catalog-1.0.0.jar:/app.jar:ro"]
+    command: ["java", "-Xmx400m", "-jar", "/app.jar"]
+    environment:
+      <<: *comun
+      SPRING_PROFILES_ACTIVE: aws
+      DB_PROXY_ENDPOINT: ${DB_HOST}
+      DB_NAME: catalog
+      DB_USERNAME: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+
+  notify:
+    <<: *app
+    container_name: p360-notify
+    ports: ["8085:8085"]
+    volumes: ["../../jars/ms-pedidos360-notify-1.0.0.jar:/app.jar:ro"]
+    command: ["java", "-Xmx300m", "-jar", "/app.jar"]
+    environment:
+      <<: *comun
+
+  kafka-admin:
+    <<: *app
+    container_name: p360-kafka-admin
+    ports: ["8084:8084"]
+    volumes: ["../../jars/ms-pedidos360-kafka-admin-1.0.0.jar:/app.jar:ro"]
+    command: ["java", "-Xmx300m", "-jar", "/app.jar"]
+    environment:
+      <<: *comun
+
+  rabbit-admin:
+    <<: *app
+    container_name: p360-rabbit-admin
+    ports: ["8087:8087"]
+    volumes: ["../../jars/ms-pedidos360-rabbit-admin-1.0.0.jar:/app.jar:ro"]
+    command: ["java", "-Xmx300m", "-jar", "/app.jar"]
+    environment:
+      <<: *comun
+      RABBIT_MGMT_URL: http://${MQ_HOST}:15672
+
+  # Kafka Streams: valida pedidos y calcula KPIs por ventana. Sin puerto: solo lee y escribe en Kafka.
+  analytics:
+    <<: *app
+    container_name: p360-analytics
+    volumes: ["../../jars/ms-pedidos360-analytics-1.0.0.jar:/app.jar:ro"]
+    command: ["java", "-Xmx400m", "-jar", "/app.jar"]
+    environment:
+      <<: *comun
+      KAFKA_REPLICAS: 3

@@ -1,6 +1,6 @@
 # Configuración común. El perfil activo decide la base de datos:
 #   local (default): H2 en memoria            ->  mvn spring-boot:run
-#   aws:             PostgreSQL en RDS        ->  SPRING_PROFILES_ACTIVE=aws (variable de la Lambda)
+#   aws:             PostgreSQL en RDS        ->  SPRING_PROFILES_ACTIVE=aws (corre en EC2 con Docker)
 # En ambos perfiles el JWT se valida contra el User Pool de Cognito.
 server:
   port: 8081
@@ -24,16 +24,18 @@ spring:
         request.timeout.ms: 8000
         delivery.timeout.ms: 15000
     consumer:
-      # Solo lo usa el consumidor local (KAFKA_LOCAL_CONSUMER=true); en AWS consume la Lambda.
       group-id: ${KAFKA_GROUP_ID:ms-pedidos360-catalog}
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       auto-offset-reset: earliest
+    listener:
+      # un hilo por partición (los topics tienen 3 particiones)
+      concurrency: 3
   security:
     oauth2:
       resourceserver:
         jwt:
-          # Cognito publica su JWKS a partir de este issuer. AWS_REGION lo inyecta Lambda solo.
+          # Cognito publica su JWKS a partir de este issuer. 
           issuer-uri: https://cognito-idp.${AWS_REGION:us-east-1}.amazonaws.com/${COGNITO_USER_POOL_ID:us-east-1_u6NeyPwe1}
 
 pedidos360:
@@ -43,11 +45,11 @@ pedidos360:
   kafka:
     # false = los eventos solo se registran en el log (no hace falta broker). En AWS se activa solo (application-aws.yml).
     enabled: ${KAFKA_ENABLED:false}
-    # Solo para pruebas locales: escucha el topic y procesa los eventos sin AWS (ver README).
+    # true = este servicio consume su topic con @KafkaListener (en EC2 siempre true; reintenta 2 veces y manda a <topic>.DLT).
     local-consumer: ${KAFKA_LOCAL_CONSUMER:false}
-    # PedidoAceptado (ms-orders -> ms-catalog): la Lambda ms-catalog-stock-consumer lo consume desde Kafka.
+    # PedidoAceptado (ms-orders -> ms-catalog): ms-catalog lo consume con un @KafkaListener.
     pedido-aceptado-topic: ${KAFKA_PEDIDO_ACEPTADO_TOPIC:pedidos360.pedido-aceptado}
-    # StockDescontado / StockRechazado (ms-catalog -> ms-orders): la Lambda ms-orders-stock-result-consumer lo consume desde Kafka.
+    # StockDescontado / StockRechazado (ms-catalog -> ms-orders): ms-orders lo consume con un @KafkaListener.
     stock-resultado-topic: ${KAFKA_STOCK_RESULTADO_TOPIC:pedidos360.stock-resultado}
 
 logging:
@@ -64,6 +66,6 @@ management:
       show-details: never
   health:
     diskspace:
-      enabled: false   # en Lambda el disco es de solo lectura y haría fallar el health
+      enabled: false
     db:
       enabled: true

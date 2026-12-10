@@ -25,6 +25,11 @@ public class KafkaAdminController {
         this.service = service;
     }
 
+    @GetMapping("/cluster")
+    public Dtos.Cluster cluster() {
+        return service.cluster();
+    }
+
     @GetMapping("/topics")
     public List<String> topics() {
         return service.listarTopics();
